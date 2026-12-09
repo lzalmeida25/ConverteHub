@@ -72,6 +72,8 @@ A suíte cobre o download e a decodificação do MP3, vídeo sem faixa de áudio
 | [tests/test_mp3.py](tests/test_mp3.py) | Testes da conversão e dos cenários de erro |
 | [pyproject.toml](pyproject.toml) | Requisito de Python, dependências e configuração do pytest |
 
+[Arquitetura do ConverteHub](docs/ARCHITECTURE.md)
+
 ## Roadmap
 
 - **Disponível** — conversão de MP4 para MP3.
