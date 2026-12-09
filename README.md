@@ -84,7 +84,7 @@ O escopo de encerramento da v1 continua em aberto.
 
 ## Contribuição
 
-Use uma branch por tarefa aprovada, a partir da `main` atualizada, ou continue na branch já destinada à tarefa. Escreva commits no formato Conventional Commits, com a descrição em português. Execute os testes e registre a validação no Pull Request para a `main`. Luiz integra as entregas aprovadas com **Squash and merge**.
+Consulte o [guia de contribuição](CONTRIBUTING.md) para o fluxo de trabalho e o [guia de agentes](AGENTS.md) para os papéis e a atuação dos agentes.
 
 ## Licença
 
