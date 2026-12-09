@@ -1,83 +1,89 @@
 # ConverteHub
 
-O ConverteHub é um projeto pessoal de portfólio para reunir conversores de arquivos em uma aplicação web. A primeira versão serve para praticar upload e processamento de mídia no backend e a segunda acrescenta a integração com um modelo de reconhecimento de fala. A IA também será usada como apoio ao desenvolvimento, com revisão do código e teste de cada entrega.
+O ConverteHub é um projeto pessoal de portfólio para conversão de arquivos. A primeira entrega funcional converte vídeo MP4 em áudio MP3. A interface atual é o Swagger, disponível em `/docs` quando a aplicação está rodando localmente.
 
-## Estado atual
+## Conversão MP4 → MP3
 
-A rota `POST /api/conversoes/mp3` recebe um MP4 de até 50 MiB e 3 minutos e devolve `audio.mp3`. A interface desta entrega é a documentação interativa em `/docs`. A página própria e a transcrição estão planejadas.
+| Item | Valor |
+| --- | --- |
+| Rota | `POST /api/conversoes/mp3` |
+| Envio | `multipart/form-data`, com o arquivo no campo `video` |
+| Limites | Até 50 MiB por arquivo e 180 segundos de vídeo |
+| Download | `audio.mp3`, com `Content-Type: audio/mpeg` |
 
-### Executar e testar localmente
+O backend usa Python, FastAPI e Uvicorn. O ffprobe inspeciona a mídia, e o FFmpeg extrai a primeira faixa de áudio para WAV e a codifica em MP3 com `libmp3lame`. O processamento ocorre localmente, em um diretório temporário por requisição.
 
-Use Python 3.10 ou superior e disponibilize os executáveis FFmpeg (com libmp3lame) e ffprobe no PATH. Na raiz do projeto, com uv instalado, use o PowerShell:
+O arquivo deve ter uma faixa de vídeo e uma faixa de áudio. Um envio ausente ou vazio retorna `400`. O excesso de tamanho retorna `413` e pode ser detectado pelo tamanho declarado da requisição, durante a leitura do corpo ou na conferência do arquivo recebido. A rota retorna `422` quando rejeita a mídia, por exemplo, por duração acima do limite ou falta de faixa de áudio.
+
+## Pré-requisitos
+
+- Windows com PowerShell para os comandos deste guia.
+- Python `>=3.10`, conforme o requisito de [pyproject.toml](pyproject.toml). Use Python 3.14.7 para reproduzir o ambiente validado.
+- `uv` para criar o ambiente virtual e instalar as dependências.
+- `ffmpeg` com suporte ao encoder `libmp3lame` e `ffprobe` no `PATH` do terminal que inicia a aplicação ou roda os testes.
+
+Confira as ferramentas no PowerShell:
 
 ```powershell
-uv venv --allow-existing .venv
-uv pip install -e ".[test]"
-.\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python -m uvicorn app.main:app
+uv --version
+ffmpeg -version
+ffprobe -version
+ffmpeg -hide_banner -encoders | Select-String libmp3lame
 ```
 
-Abra [a documentação interativa](http://127.0.0.1:8000/docs), expanda a rota MP3, clique em **Try it out**, selecione um vídeo e clique em **Execute**. Use **Download file** para salvar e ouvir o áudio. Repita com um vídeo sem faixa de áudio para ver a mensagem de erro (HTTP 422). Um vídeo com uma faixa silenciosa possui áudio e pode gerar um MP3 silencioso.
+## Instalar e iniciar
 
-## Primeira versão e entregas
+Na raiz do repositório, em uma cópia nova:
 
-A primeira versão estará pronta quando uma pessoa puder abrir a página local, enviar um MP4 com áudio (até **3 minutos e 50 MiB**) e baixar um MP3 que toque em um player comum.
+```powershell
+uv venv --python 3.14 .venv
+.\.venv\Scripts\python.exe --version
+uv pip install --no-cache --link-mode copy --python .\.venv\Scripts\python.exe -e ".[test]"
+uv pip check --python .\.venv\Scripts\python.exe
+.\.venv\Scripts\python.exe -m uvicorn app.main:app
+```
 
-1. **Vídeo → MP3 (v1).** Receber o vídeo, validar a mídia, extrair a primeira faixa de áudio para WAV com FFmpeg e convertê-la em MP3. Testar pela página com um vídeo de 20 segundos e duas frases. O MP3 deve tocar as duas frases e ter duração próxima à do vídeo. Um vídeo sem faixa de áudio deve gerar uma mensagem clara.
-2. **Vídeo → legendas (segunda entrega).** Reutilizar a extração para WAV e transcrever a fala em português com Whisper local. Baixar o SRT e abri-lo junto com o mesmo vídeo. Conferir se cada trecho aparece e desaparece nos tempos correspondentes à fala.
+A instalação em modo de cópia evita o erro `396` observado no Windows ao criar links físicos. O comando lê as dependências de `pyproject.toml`, e o extra `test` inclui pytest e HTTPX. Se já houver uma `.venv` compatível, use seu interpretador e comece pela verificação da versão. Use `Ctrl+C` para encerrar o servidor.
 
-**Roadmap posterior.** Imagens → PDF e outros conversores.
+## Usar pelo Swagger
 
-## Stack escolhida
+1. Abra [a documentação interativa](http://127.0.0.1:8000/docs).
+2. Expanda `POST /api/conversoes/mp3` e clique em **Try it out**.
+3. No campo `video`, selecione um MP4 com áudio dentro dos limites e clique em **Execute**.
+4. Na resposta `200`, use **Download file** para baixar `audio.mp3` e abra o arquivo em um player.
+5. Para verificar um caso de erro, repita com um MP4 sem faixa de áudio. A resposta esperada é `422`, com a mensagem “O vídeo não contém uma faixa de áudio.”
 
-| Camada | Escolha | Motivo |
-| --- | --- | --- |
-| Backend | Python com FastAPI e Uvicorn | Permite explorar um novo ecossistema, receber uploads multipart com `UploadFile` e testar as rotas pela documentação interativa da API. [Uploads no FastAPI](https://fastapi.tiangolo.com/tutorial/request-files/) |
-| Interface | HTML, CSS e JavaScript servidos pelo FastAPI | Uma página com seletor de arquivo, opção de saída e mensagens de processamento e erro. A interface e a API rodam no mesmo servidor. |
-| Mídia | FFmpeg e ffprobe | O ffprobe inspeciona o conteúdo do arquivo. O FFmpeg extrai a primeira faixa de áudio para um WAV temporário e, quando solicitado, codifica esse áudio em MP3. [ffprobe](https://www.ffmpeg.org/ffprobe.html) · [FFmpeg](https://www.ffmpeg.org/ffmpeg.html) |
-| Reconhecimento de fala | Whisper local, modelo multilíngue `base` em CPU | Ponto de partida para vídeos curtos em português. A biblioteca Python expõe o texto e os tempos de cada segmento. [Whisper](https://github.com/openai/whisper) |
+## Executar os testes
 
-### Transcrição local ou API externa
+Na raiz do repositório, com as dependências instaladas:
 
-| Critério | Whisper local | API externa, como Google Cloud Speech-to-Text v2 |
-| --- | --- | --- |
-| Custo | Sem cobrança por minuto. Usa CPU, memória e disco da máquina. | Cobrança pelo áudio processado, conforme o modelo e a modalidade. |
-| Configuração | Requer Python, dependências do Whisper, FFmpeg e download inicial do modelo. | Requer conta, credenciais, internet e integração HTTP. O provedor executa o modelo. |
-| Privacidade | Vídeo, áudio e legenda são processados na máquina. | O vídeo pode ficar na máquina, mas o áudio extraído é enviado ao provedor e segue suas regras de tratamento de dados. |
-| Marcações de tempo | Início e fim por segmento, com exportação direta para SRT. | O exemplo fornece início e fim por palavra quando habilitado. O backend agruparia as palavras em blocos de legenda e escreveria o SRT. |
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
 
-[Exportador SRT do Whisper](https://github.com/openai/whisper/blob/main/whisper/utils.py) · [Marcações de tempo do Google Cloud](https://docs.cloud.google.com/speech-to-text/docs/samples/speech-transcribe-word-time-offsets-v2) · [Preços do Google Cloud](https://cloud.google.com/speech-to-text/pricing)
+A suíte cobre o download e a decodificação do MP3, vídeo sem faixa de áudio, envio vazio, mídia inválida e interrupção simulada do download. Os testes geram suas próprias amostras com FFmpeg e conferem a limpeza dos temporários. A suíte roda sem iniciar o Uvicorn.
 
-A segunda entrega usará o **Whisper local** para manter a mídia na máquina. Um processo Python separado chamará a biblioteca Whisper com o WAV, em modo de transcrição e com idioma `pt`. Isso permite inspecionar os segmentos retornados e encerrar o processo se exceder o tempo limite. O exportador SRT da biblioteca escreve em UTF-8 e usa o início e o fim de cada segmento para montar blocos numerados, separados por uma linha em branco. Cada bloco contém uma linha de tempo no formato `HH:MM:SS,mmm --> HH:MM:SS,mmm`, seguida do texto. Antes de enviar o download, o backend verificará se há blocos com texto e se cada fim é posterior ao início. Os tempos devem seguir a linha do tempo do vídeo, preservando na extração um eventual atraso inicial da faixa de áudio. [Transcrição do Whisper](https://github.com/openai/whisper/blob/main/whisper/transcribe.py) · [Exportador SRT](https://github.com/openai/whisper/blob/main/whisper/utils.py)
+## Estrutura do projeto
 
-## Fluxo previsto para as duas entregas
-
-1. A página envia o arquivo no campo `video` de uma requisição multipart para `POST /api/conversoes/mp3` ou `POST /api/conversoes/srt`. O FastAPI recebe o campo como `UploadFile`. A aplicação limita o corpo da requisição antes do processamento multipart, com margem para seus cabeçalhos, e confere o limite de 50 MiB do arquivo antes da conversão.
-2. O backend grava o vídeo com nome gerado pelo servidor em uma pasta temporária privada por requisição, fora do repositório e da pasta pública. O ffprobe verifica o contêiner, as faixas e a duração com base no conteúdo. A extração também pode detectar arquivos corrompidos que passaram pela inspeção inicial. O backend define um tempo máximo de execução para cada ferramenta.
-3. As duas rotas chamam o mesmo serviço de extração. O FFmpeg lê a primeira faixa de áudio e grava um WAV nessa pasta. A rota de MP3 codifica esse WAV. A rota de legendas entrega o mesmo tipo de WAV ao Whisper.
-4. Quando a saída estiver pronta, o FastAPI responde na mesma requisição com um `FileResponse` para baixar `audio.mp3` ou `legendas.srt`. A página indica que o arquivo está sendo processado e inicia o download ao receber o resultado.
-5. O backend remove o vídeo, o WAV e a saída ao terminar de escrever a resposta, inclusive se o download for interrompido. Em caso de erro, cancela os processos em execução antes de excluir os temporários. A recuperação de pastas após um encerramento forçado do servidor fica planejada.
-
-| Situação | Resposta planejada |
+| Caminho | Responsabilidade |
 | --- | --- |
-| Upload ausente ou vazio | `400`, com pedido para selecionar um vídeo. |
-| Arquivo acima de 50 MiB | `413`, com indicação do limite. |
-| Arquivo fora do formato aceito, ilegível ou sem faixa de vídeo | `422`, com pedido para enviar um MP4 válido. |
-| Vídeo acima de 3 minutos ou sem faixa de áudio | `422`, com uma mensagem específica para cada caso. |
-| Transcrição concluída sem trechos de fala | `422`, com a mensagem “Nenhuma fala reconhecida”. A conversão para MP3 continua disponível para vídeos com faixa de áudio. |
-| Falha técnica ou tempo de processamento excedido | `500`, com uma mensagem sobre a etapa que falhou. O backend registra o diagnóstico e descarta qualquer saída parcial. |
+| [app/main.py](app/main.py) | Aplicação FastAPI, limites do upload, rota e resposta de download |
+| [app/audio.py](app/audio.py) | Inspeção da mídia, extração da primeira faixa de áudio e codificação MP3 |
+| [tests/test_mp3.py](tests/test_mp3.py) | Testes da conversão e dos cenários de erro |
+| [pyproject.toml](pyproject.toml) | Requisito de Python, dependências e configuração do pytest |
 
-## Estrutura inicial proposta
+## Roadmap
 
-```text
-ConverteHub/
-├── README.md
-├── LICENSE
-├── pyproject.toml
-├── app/
-│   ├── main.py               # Aplicação FastAPI e rotas
-│   ├── audio.py              # Inspeção, extração compartilhada e codificação MP3
-│   ├── transcricao.py        # Integração com Whisper na segunda entrega
-│   └── static/               # Página de upload
-└── tests/
-```
+- **Disponível** — conversão de MP4 para MP3.
+- **Planejado** — página web própria para upload e download, transcrição de áudio com Whisper local e geração de legendas em SRT.
+- **Futuro** — conversão de imagens para PDF e outros conversores.
+
+O escopo de encerramento da v1 continua em aberto.
+
+## Contribuição
+
+Use uma branch por tarefa aprovada, a partir da `main` atualizada, ou continue na branch já destinada à tarefa. Escreva commits no formato Conventional Commits, com a descrição em português. Execute os testes e registre a validação no Pull Request para a `main`. Luiz integra as entregas aprovadas com **Squash and merge**.
+
+## Licença
+
+Distribuído sob a licença MIT. Consulte [LICENSE](LICENSE).
